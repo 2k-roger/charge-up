@@ -26,22 +26,6 @@ export class BillNLPEngine {
     前日: -2,
     明天: 1,
     明日: 1,
-    上周一: -7,
-    上周二: -8,
-    上周三: -9,
-    上周四: -10,
-    上周五: -11,
-    上周六: -12,
-    上周日: -13,
-    上周天: -13,
-    本周一: -6,
-    本周二: -5,
-    本周三: -4,
-    本周四: -3,
-    本周五: -2,
-    本周六: -1,
-    本周日: 0,
-    本周天: 0,
     这个月: 0,
     本月: 0,
     上个月: -1,
@@ -210,6 +194,17 @@ export class BillNLPEngine {
    */
   private parseDate(text: string): Date {
     const today = new Date();
+    const wMap: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7, 天: 7 };
+    const upper = text.match(/上周([一二三四五六日天])/);
+    const current = text.match(/本周([一二三四五六日天])/);
+    if (upper || current) {
+      const ch = (upper ? upper[1] : current![1]) as keyof typeof wMap;
+      const idx = wMap[ch];
+      const jsDay = today.getDay();
+      const isoStartOffset = (jsDay + 6) % 7;
+      const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - isoStartOffset + (upper ? -7 : 0));
+      return new Date(start.getFullYear(), start.getMonth(), start.getDate() + (idx - 1));
+    }
 
     const fixed = text.match(BillNLPEngine.DATE_MM_DOT_D);
     if (fixed) {
