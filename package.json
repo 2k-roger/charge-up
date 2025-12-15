@@ -9,7 +9,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "check": "tsc -b --noEmit",
-    "bench:nlp": "tsx src/services/nlpBench.ts"
+    "bench:nlp": "tsx src/services/nlpBench.ts",
+    "hbuilder:sync": "node scripts/hbuilder-sync.mjs",
+    "hbuilder:build": "npm run build && node scripts/hbuilder-sync.mjs"
   },
   "dependencies": {
     "antd-mobile": "^5.42.1",
