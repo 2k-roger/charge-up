@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter, HashRouter, Routes, Route } from "react-router-dom";
 import Layout from "@/components/Layout";
 import Home from "@/pages/Home";
 import Calendar from "@/pages/Calendar";
@@ -8,8 +8,10 @@ import Settings from "@/pages/Settings";
 import Search from "@/pages/Search";
 
 export default function App() {
+  const isHBuilder = typeof window !== "undefined" && (window.location.protocol === "file:" || (window as any).plus);
+  const RouterComp = isHBuilder ? HashRouter : BrowserRouter;
   return (
-    <Router>
+    <RouterComp>
       <Layout>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -20,6 +22,6 @@ export default function App() {
           <Route path="/search" element={<Search />} />
         </Routes>
       </Layout>
-    </Router>
+    </RouterComp>
   );
 }
