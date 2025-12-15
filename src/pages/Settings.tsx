@@ -20,6 +20,7 @@ const Settings: React.FC = () => {
   const [username, setUsername] = useState('');
   const [showPeriodicForm, setShowPeriodicForm] = useState(false);
   const [periodicBills, setPeriodicBills] = useState<PeriodicBill[]>([]);
+  const [arkApiKey, setArkApiKey] = useState('');
   
   // DatePicker & CategoryPicker state
   const [datePickerVisible, setDatePickerVisible] = useState(false);
@@ -61,6 +62,9 @@ const Settings: React.FC = () => {
       // 加载周期记账
       const periodic = await storageManager.getActivePeriodicBills();
       setPeriodicBills(periodic);
+
+      const key = await storageManager.getArkApiKey();
+      if (key) setArkApiKey(key);
     };
     
     loadSettings();
@@ -171,6 +175,20 @@ const Settings: React.FC = () => {
     return state.categories.find(cat => cat.name === categoryName);
   };
 
+  const handleSaveArkApiKey = async () => {
+    const trimmed = arkApiKey.trim();
+    if (trimmed.length < 20 || trimmed.includes(' ')) {
+      error('请输入有效的 Ark API Key');
+      return;
+    }
+    try {
+      await storageManager.saveArkApiKey(trimmed);
+      success('API Key 已保存');
+    } catch (e) {
+      error('保存失败，请重试');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50/50">
       {/* 头部 */}
@@ -240,6 +258,31 @@ const Settings: React.FC = () => {
           </div>
           <p className="text-xs text-gray-500 mt-2">
             设置本月消费预算，帮助您更好地控制支出
+          </p>
+        </Card>
+
+        {/* AI解析设置 */}
+        <Card className="p-6">
+          <h2 className="text-lg font-bold text-gray-900 mb-4">AI解析设置</h2>
+          <div className="flex flex-col sm:flex-row gap-4 items-end">
+            <div className="flex-1 w-full">
+              <Input
+                label="Ark API Key"
+                type="text"
+                value={arkApiKey}
+                onChange={(e) => setArkApiKey(e.target.value)}
+                placeholder="请输入 Doubao Ark 平台的 API Key"
+              />
+            </div>
+            <Button
+              onClick={handleSaveArkApiKey}
+              className="w-full sm:w-auto"
+            >
+              保存
+            </Button>
+          </div>
+          <p className="text-xs text-gray-500 mt-2">
+            使用 Doubao-Seed-1.6 模型进行解析，需在火山方舟控制台获取 API Key。
           </p>
         </Card>
 

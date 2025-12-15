@@ -8,6 +8,9 @@ import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Textarea from './ui/Textarea';
 import { useToast } from '../context/ToastContext';
+import { storageManager } from '../services/storage';
+import { parseBillTextWithDoubao } from '../services/ai';
+import { useNavigate } from 'react-router-dom';
 
 interface AddBillModalProps {
   isOpen: boolean;
@@ -17,6 +20,7 @@ interface AddBillModalProps {
 const AddBillModal: React.FC<AddBillModalProps> = ({ isOpen, onClose }) => {
   const { addBill } = useApp();
   const { success, error, warning } = useToast();
+  const navigate = useNavigate();
   const [inputText, setInputText] = useState('');
   const [parsedResult, setParsedResult] = useState<NLPResult | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -34,22 +38,38 @@ const AddBillModal: React.FC<AddBillModalProps> = ({ isOpen, onClose }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!parsedResult) {
+    const trimmed = inputText.trim();
+    if (!trimmed) {
       warning('请输入有效的记账信息，例如：今天早餐10块');
       return;
     }
-
     setIsProcessing(true);
     
     try {
+      const key = await storageManager.getArkApiKey();
+      if (!key) {
+        warning('未配置 AI API Key，即将前往设置页面进行配置');
+        onClose();
+        navigate('/settings');
+        return;
+      }
+      let finalParsed: NLPResult | null = null;
+      try {
+        finalParsed = await parseBillTextWithDoubao(key, trimmed);
+      } catch {
+        finalParsed = nlpEngine.parseText(trimmed);
+      }
+      if (!finalParsed) {
+        error('解析失败，请检查输入内容');
+        return;
+      }
       const newBill: Bill = {
         id: uuidv4(),
-        amount: parsedResult.amount,
-        category: parsedResult.category,
-        billDate: parsedResult.date.toISOString().split('T')[0],
-        timePeriod: parsedResult.timePeriod,
-        description: parsedResult.description,
+        amount: finalParsed.amount,
+        category: finalParsed.category,
+        billDate: finalParsed.date.toISOString().split('T')[0],
+        timePeriod: finalParsed.timePeriod,
+        description: finalParsed.description,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };

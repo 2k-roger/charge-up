@@ -64,6 +64,51 @@ export class LocalStorageManager {
     const bytes = CryptoJS.AES.decrypt(encryptedData, ENCRYPTION_CONFIG.secretKey);
     return bytes.toString(CryptoJS.enc.Utf8);
   }
+ 
+  async getArkApiKey(): Promise<string | null> {
+    try {
+      const encrypted = localStorage.getItem('accounting_ark_api_key');
+      if (!encrypted) return null;
+      const decrypted = this.decrypt(encrypted);
+      return decrypted || null;
+    } catch {
+      return null;
+    }
+  }
+ 
+  async saveArkApiKey(key: string): Promise<void> {
+    const encrypted = this.encrypt(key);
+    localStorage.setItem('accounting_ark_api_key', encrypted);
+  }
+ 
+  async appendApiLog(entry: {
+    id?: string;
+    time: string;
+    endpoint: string;
+    status: number | null;
+    message: string;
+    bodySnippet?: string;
+  }): Promise<void> {
+    const logsRaw = localStorage.getItem('accounting_api_logs');
+    const logs = logsRaw ? JSON.parse(logsRaw) : [];
+    const record = {
+      id: entry.id ?? crypto.randomUUID(),
+      time: entry.time,
+      endpoint: entry.endpoint,
+      status: entry.status,
+      message: entry.message,
+      bodySnippet: entry.bodySnippet ?? ''
+    };
+    logs.unshift(record);
+    localStorage.setItem('accounting_api_logs', JSON.stringify(logs));
+  }
+ 
+  async getApiLogs(): Promise<
+    Array<{ id: string; time: string; endpoint: string; status: number | null; message: string; bodySnippet: string }>
+  > {
+    const logsRaw = localStorage.getItem('accounting_api_logs');
+    return logsRaw ? JSON.parse(logsRaw) : [];
+  }
 
   // 初始化数据库
   async initializeDatabase(): Promise<void> {
