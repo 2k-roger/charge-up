@@ -177,6 +177,11 @@ const Settings: React.FC = () => {
 
   const handleSaveArkApiKey = async () => {
     const trimmed = arkApiKey.trim();
+    if (trimmed === '') {
+      await storageManager.saveArkApiKey(trimmed);
+      success('API Key 清除成功');
+      return;
+    }
     if (trimmed.length < 20 || trimmed.includes(' ')) {
       error('请输入有效的 Ark API Key');
       return;

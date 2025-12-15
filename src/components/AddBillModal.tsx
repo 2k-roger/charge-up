@@ -25,6 +25,12 @@ const AddBillModal: React.FC<AddBillModalProps> = ({ isOpen, onClose }) => {
   const [parsedResult, setParsedResult] = useState<NLPResult | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [showExamples, setShowExamples] = useState(false);
+  const formatLocalDate = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
 
   // 当输入变化时实时解析
   useEffect(() => {
@@ -47,17 +53,15 @@ const AddBillModal: React.FC<AddBillModalProps> = ({ isOpen, onClose }) => {
     
     try {
       const key = await storageManager.getArkApiKey();
-      if (!key) {
-        warning('未配置 AI API Key，即将前往设置页面进行配置');
-        onClose();
-        navigate('/settings');
-        return;
-      }
       let finalParsed: NLPResult | null = null;
-      try {
-        finalParsed = await parseBillTextWithDoubao(key, trimmed);
-      } catch {
+      if (!key) {
         finalParsed = nlpEngine.parseText(trimmed);
+      } else {
+        try {
+          finalParsed = await parseBillTextWithDoubao(key, trimmed);
+        } catch {
+          finalParsed = nlpEngine.parseText(trimmed);
+        }
       }
       if (!finalParsed) {
         error('解析失败，请检查输入内容');
@@ -67,7 +71,7 @@ const AddBillModal: React.FC<AddBillModalProps> = ({ isOpen, onClose }) => {
         id: uuidv4(),
         amount: finalParsed.amount,
         category: finalParsed.category,
-        billDate: finalParsed.date.toISOString().split('T')[0],
+        billDate: formatLocalDate(finalParsed.date),
         timePeriod: finalParsed.timePeriod,
         description: finalParsed.description,
         createdAt: new Date().toISOString(),
