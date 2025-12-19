@@ -1,4 +1,4 @@
-andrCertfile=/Users/lyy/Desktop/project/aippt2/charge-up/android-cert/charge-up.keystore
+andrCertfile=/Users/lyy/Desktop/project/charge-up/charge-up/android-cert/charge-up.keystore
 andrCertAlias=charge-up
 andrCertPass=FhvHj5M7Hxsifu4GY89uwA==
 storePassword=FhvHj5M7Hxsifu4GY89uwA==
