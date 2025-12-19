@@ -74,6 +74,7 @@ export class BillNLPEngine {
     飞机: '出行交通',
     机票: '出行交通',
     油费: '出行交通',
+    加油: '出行交通',
     停车: '出行交通',
     过路费: '出行交通',
 
@@ -312,17 +313,7 @@ export class BillNLPEngine {
     for (const [kw, cat] of Object.entries(this.categoryKeywords)) {
       if (text.includes(kw)) return cat;
     }
-    if (
-      text.includes('早饭') ||
-      text.includes('早餐') ||
-      text.includes('午饭') ||
-      text.includes('午餐') ||
-      text.includes('晚饭') ||
-      text.includes('晚餐')
-    ) {
-      return '食品餐饮';
-    }
-    return '生活缴费';
+    return '购物消费';
   }
 
   /**
