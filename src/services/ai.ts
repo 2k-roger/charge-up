@@ -2,7 +2,7 @@ import { NLPResult } from '../types';
 import { storageManager } from './storage';
 
 const ARK_ENDPOINT = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions';
-const MODEL_ID = 'doubao-seed-1-6-lite-251015';
+export const DEFAULT_MODEL_ID = 'doubao-seed-1-6-lite-251015';
 
 function stripCodeFences(text: string): string {
   const fence = /```(?:json)?\s*([\s\S]*?)\s*```/;
@@ -14,8 +14,12 @@ function stripCodeFences(text: string): string {
 export async function parseBillTextWithDoubao(apiKey: string, text: string): Promise<NLPResult> {
   const currentYear = new Date().getFullYear();
   const todayISO = new Date().toISOString().split('T')[0];
+  
+  const savedModelId = await storageManager.getArkModelId();
+  const modelId = savedModelId || DEFAULT_MODEL_ID;
+
   const body = {
-    model: MODEL_ID,
+    model: modelId,
     messages: [
       {
         role: 'system',

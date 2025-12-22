@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { storageManager } from '../services/storage';
 import { Budget, PeriodicBill } from '../types';
+import { DEFAULT_MODEL_ID } from '../services/ai';
 import { v4 as uuidv4 } from 'uuid';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
@@ -14,13 +15,14 @@ import { DatePicker, Popup, SearchBar, List } from 'antd-mobile';
 import dayjs from 'dayjs';
 
 const Settings: React.FC = () => {
-  const { state, saveUserSettings, loadBills } = useApp();
+  const { state, saveUserSettings, loadBills, saveBudget } = useApp();
   const { success, error } = useToast();
   const [monthlyBudget, setMonthlyBudget] = useState(2000);
   const [username, setUsername] = useState('');
   const [showPeriodicForm, setShowPeriodicForm] = useState(false);
   const [periodicBills, setPeriodicBills] = useState<PeriodicBill[]>([]);
   const [arkApiKey, setArkApiKey] = useState('');
+  const [arkModelId, setArkModelId] = useState('');
   
   // DatePicker & CategoryPicker state
   const [datePickerVisible, setDatePickerVisible] = useState(false);
@@ -65,6 +67,13 @@ const Settings: React.FC = () => {
 
       const key = await storageManager.getArkApiKey();
       if (key) setArkApiKey(key);
+
+      const modelId = await storageManager.getArkModelId();
+      if (modelId) {
+        setArkModelId(modelId);
+      } else {
+        setArkModelId(DEFAULT_MODEL_ID);
+      }
     };
     
     loadSettings();
@@ -108,7 +117,7 @@ const Settings: React.FC = () => {
         createdAt: new Date().toISOString()
       };
       
-      await storageManager.saveBudget(budget);
+      await saveBudget(budget);
       success('月度预算保存成功！');
     } catch (err) {
       console.error('保存预算失败:', err);
@@ -175,22 +184,31 @@ const Settings: React.FC = () => {
     return state.categories.find(cat => cat.name === categoryName);
   };
 
-  const handleSaveArkApiKey = async () => {
-    const trimmed = arkApiKey.trim();
-    if (trimmed === '') {
-      await storageManager.saveArkApiKey(trimmed);
-      success('API Key 清除成功');
-      return;
-    }
-    if (trimmed.length < 20 || trimmed.includes(' ')) {
-      error('请输入有效的 Ark API Key');
-      return;
-    }
+  const handleSaveArkSettings = async () => {
+    const trimmedKey = arkApiKey.trim();
+    const trimmedModelId = arkModelId.trim();
+
+    // 1. 优先保存 Model ID
     try {
-      await storageManager.saveArkApiKey(trimmed);
-      success('API Key 已保存');
+      await storageManager.saveArkModelId(trimmedModelId);
     } catch (e) {
-      error('保存失败，请重试');
+      console.error('Failed to save model ID', e);
+      error('Model ID 保存失败');
+      return;
+    }
+
+    // 2. 校验并保存 API Key
+    if (trimmedKey !== '' && (trimmedKey.length < 20 || trimmedKey.includes(' '))) {
+      error('Model ID 已保存，但 API Key 格式错误');
+      return;
+    }
+
+    try {
+      await storageManager.saveArkApiKey(trimmedKey);
+      success('AI 设置已保存');
+    } catch (e) {
+      console.error('Failed to save API Key', e);
+      error('Model ID 已保存，但 API Key 保存失败');
     }
   };
 
@@ -269,8 +287,8 @@ const Settings: React.FC = () => {
         {/* AI解析设置 */}
         <Card className="p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-4">AI解析设置</h2>
-          <div className="flex flex-col sm:flex-row gap-4 items-end">
-            <div className="flex-1 w-full">
+          <div className="flex flex-col gap-4">
+            <div className="w-full">
               <Input
                 label="Ark API Key"
                 type="text"
@@ -279,15 +297,28 @@ const Settings: React.FC = () => {
                 placeholder="请输入 Doubao Ark 平台的 API Key"
               />
             </div>
-            <Button
-              onClick={handleSaveArkApiKey}
-              className="w-full sm:w-auto"
-            >
-              保存
-            </Button>
+            <div className="flex flex-col sm:flex-row gap-4 items-end">
+              <div className="flex-1 w-full">
+                <Input
+                  label="Model ID"
+                  type="text"
+                  value={arkModelId}
+                  onChange={(e) => setArkModelId(e.target.value)}
+                  placeholder="doubao-seed-1-6-lite-251015"
+                />
+              </div>
+              <Button
+                onClick={handleSaveArkSettings}
+                className="w-full sm:w-auto"
+              >
+                保存
+              </Button>
+            </div>
           </div>
           <p className="text-xs text-gray-500 mt-2">
             使用 Doubao-Seed-1.6 模型进行解析，需在火山方舟控制台获取 API Key。
+            <br />
+            默认 Model ID: doubao-seed-1-6-lite-251015
           </p>
         </Card>
 

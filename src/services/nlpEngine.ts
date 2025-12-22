@@ -211,8 +211,12 @@ export class BillNLPEngine {
     if (fixed) {
       const month = parseInt(fixed[1]);
       const day = parseInt(fixed[2]);
-      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-        return new Date(today.getFullYear(), month - 1, day);
+      // 验证日期合法性，并检查前文是否为类别（若是类别，则该数字极可能是金额而非日期）
+      if (this.isValidDate(month, day)) {
+        const preText = text.substring(0, fixed.index || 0);
+        if (!this.isEndsWithCategory(preText)) {
+          return new Date(today.getFullYear(), month - 1, day);
+        }
       }
     }
 
@@ -252,9 +256,14 @@ export class BillNLPEngine {
     if (fixed) {
       const m = parseInt(fixed[1]);
       const d = parseInt(fixed[2]);
-      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        ds = fixed.index ?? -1;
-        de = ds + fixed[0].length;
+      // 验证日期合法性，并检查前文是否为类别
+      if (this.isValidDate(m, d)) {
+        const preText = text.substring(0, fixed.index || 0);
+        // 如果前面不是类别，才将其视为日期并进行排除；否则视为金额，不排除
+        if (!this.isEndsWithCategory(preText)) {
+          ds = fixed.index ?? -1;
+          de = ds + fixed[0].length;
+        }
       }
     }
 
@@ -314,6 +323,26 @@ export class BillNLPEngine {
       if (text.includes(kw)) return cat;
     }
     return '购物消费';
+  }
+
+  /**
+   * 检查日期是否合法（简单检查）
+   */
+  private isValidDate(m: number, d: number): boolean {
+    if (m < 1 || m > 12) return false;
+    const days = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return d >= 1 && d <= days[m];
+  }
+
+  /**
+   * 检查文本是否以类别关键词结尾（忽略末尾空格）
+   */
+  private isEndsWithCategory(text: string): boolean {
+    const trimmed = text.trim();
+    for (const kw of Object.keys(this.categoryKeywords)) {
+      if (trimmed.endsWith(kw)) return true;
+    }
+    return false;
   }
 
   /**

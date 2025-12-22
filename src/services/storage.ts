@@ -80,6 +80,18 @@ export class LocalStorageManager {
     const encrypted = this.encrypt(key);
     localStorage.setItem('accounting_ark_api_key', encrypted);
   }
+
+  async getArkModelId(): Promise<string | null> {
+    try {
+      return localStorage.getItem('accounting_ark_model_id');
+    } catch {
+      return null;
+    }
+  }
+
+  async saveArkModelId(modelId: string): Promise<void> {
+    localStorage.setItem('accounting_ark_model_id', modelId);
+  }
  
   async appendApiLog(entry: {
     id?: string;
@@ -224,6 +236,15 @@ export class LocalStorageManager {
     } catch (error) {
       console.error('Failed to get budget:', error);
       return null;
+    }
+  }
+
+  async getAllBudgets(): Promise<Budget[]> {
+    try {
+      return await db.budgets.toArray();
+    } catch (error) {
+      console.error('Failed to get all budgets:', error);
+      return [];
     }
   }
 

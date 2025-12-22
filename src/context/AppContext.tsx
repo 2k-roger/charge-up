@@ -22,6 +22,7 @@ export type AppAction =
   | { type: 'UPDATE_BILL'; payload: Bill }
   | { type: 'DELETE_BILL'; payload: string } // bill id
   | { type: 'SET_BUDGETS'; payload: Budget[] }
+  | { type: 'UPDATE_BUDGET'; payload: Budget }
   | { type: 'SET_CATEGORIES'; payload: Category[] };
 
 // 初始状态
@@ -68,6 +69,18 @@ const appReducer = (state: AppState, action: AppAction): AppState => {
     
     case 'SET_BUDGETS':
       return { ...state, budgets: action.payload };
+
+    case 'UPDATE_BUDGET':
+      const existingBudgetIndex = state.budgets.findIndex(
+        b => b.year === action.payload.year && b.month === action.payload.month
+      );
+      if (existingBudgetIndex >= 0) {
+        const newBudgets = [...state.budgets];
+        newBudgets[existingBudgetIndex] = action.payload;
+        return { ...state, budgets: newBudgets };
+      } else {
+        return { ...state, budgets: [...state.budgets, action.payload] };
+      }
     
     case 'SET_CATEGORIES':
       return { ...state, categories: action.payload };
@@ -84,6 +97,7 @@ interface AppContextType {
   // 业务方法
   initializeApp: () => Promise<void>;
   saveUserSettings: (settings: UserSettings) => Promise<void>;
+  saveBudget: (budget: Budget) => Promise<void>;
   addBill: (bill: Bill) => Promise<void>;
   updateBill: (bill: Bill) => Promise<void>;
   deleteBill: (id: string) => Promise<void>;
@@ -156,6 +170,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
+  // 保存预算
+  const saveBudget = async (budget: Budget) => {
+    try {
+      // 检查是否存在同月预算，如果存在则使用现有ID
+      const existing = await storageManager.getBudget(budget.year, budget.month);
+      const budgetToSave = existing ? { ...budget, id: existing.id } : budget;
+      
+      await storageManager.saveBudget(budgetToSave);
+      dispatch({ type: 'UPDATE_BUDGET', payload: budgetToSave });
+    } catch (error) {
+      console.error('Failed to save budget:', error);
+      dispatch({ type: 'SET_ERROR', payload: '保存预算失败' });
+      throw error;
+    }
+  };
+
   // 添加账单
   const addBill = async (bill: Bill) => {
     try {
@@ -203,9 +233,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // 加载预算
   const loadBudgets = async () => {
     try {
-      // 这里需要根据实际需求获取预算数据
-      // 暂时返回空数组
-      dispatch({ type: 'SET_BUDGETS', payload: [] });
+      // 获取当前年份的预算，或者所有预算
+      // 暂时获取所有预算
+      const budgets = await storageManager.getAllBudgets();
+      dispatch({ type: 'SET_BUDGETS', payload: budgets });
     } catch (error) {
       console.error('Failed to load budgets:', error);
       dispatch({ type: 'SET_ERROR', payload: '加载预算失败' });
@@ -233,6 +264,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     dispatch,
     initializeApp,
     saveUserSettings,
+    saveBudget,
     addBill,
     updateBill,
     deleteBill,
