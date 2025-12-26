@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { User, Calendar, Download, Upload, Trash2, Settings, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
@@ -17,19 +17,65 @@ const Profile: React.FC = () => {
     try {
       setIsExporting(true);
       const jsonData = await storageManager.exportAllData();
+      const fileName = `记账数据_${new Date().toISOString().split('T')[0]}.json`;
       
-      // 创建下载链接
-      const blob = new Blob([jsonData], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `记账数据_${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
-      success('数据导出成功！');
+      // @ts-ignore
+      if (window.plus) {
+        // @ts-ignore
+        const plus = window.plus;
+        // 只支持 Android 10+
+        if (plus.os.name === 'Android') {
+           try {
+             const main = plus.android.runtimeMainActivity();
+             const contentResolver = plus.android.invoke(main, "getContentResolver");
+             const ContentValues = plus.android.importClass("android.content.ContentValues");
+             const MediaStoreDownloads = plus.android.importClass("android.provider.MediaStore$Downloads");
+             const Environment = plus.android.importClass("android.os.Environment");
+             const MediaStoreMediaColumns = plus.android.importClass("android.provider.MediaStore$MediaColumns");
+             
+             const values = new ContentValues();
+             values.put(MediaStoreMediaColumns.DISPLAY_NAME, fileName);
+             values.put(MediaStoreMediaColumns.MIME_TYPE, "application/json");
+             values.put(MediaStoreMediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+             
+             const uri = plus.android.invoke(contentResolver, "insert", MediaStoreDownloads.EXTERNAL_CONTENT_URI, values);
+             
+             if (uri) {
+               const outputStream = plus.android.invoke(contentResolver, "openOutputStream", uri);
+               const String = plus.android.importClass("java.lang.String");
+               const javaString = new String(jsonData);
+               const bytes = javaString.getBytes();
+               plus.android.invoke(outputStream, "write", bytes);
+               plus.android.invoke(outputStream, "close");
+               
+               success('导出成功！');
+               Dialog.alert({
+                 content: `文件已保存至系统【下载】目录\n文件名: ${fileName}`,
+               });
+             } else {
+               throw new Error('无法创建媒体库文件');
+             }
+           } catch (e: any) {
+             console.error('Android Export Error:', e);
+             error('导出失败: ' + e.message);
+           }
+        } else {
+           error('当前设备不支持导出，仅支持 Android 设备');
+        }
+      } else {
+        // Web 环境导出
+        const blob = new Blob([jsonData], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+        success('数据导出成功！');
+      }
     } catch (err) {
       console.error('导出失败:', err);
       error('数据导出失败，请重试');
@@ -38,13 +84,11 @@ const Profile: React.FC = () => {
     }
   };
 
-  const handleImportData = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const processImport = async (text: string) => {
     try {
       setIsImporting(true);
-      const text = await file.text();
       const result = await storageManager.importFromJSON(text);
       
       if (result) {
@@ -58,8 +102,33 @@ const Profile: React.FC = () => {
       error('数据导入失败，请检查文件格式');
     } finally {
       setIsImporting(false);
-      event.target.value = '';
     }
+  };
+
+  const handleImportClick = () => {
+    // Android 10+ 及其他环境均使用系统文件选择器
+    fileInputRef.current?.click();
+  };
+
+  const handleWebImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    
+    // 检查文件名后缀
+    if (!file.name.toLowerCase().endsWith('.json')) {
+      error('请选择 JSON 格式的备份文件');
+      event.target.value = '';
+      return;
+    }
+    
+    try {
+      const text = await file.text();
+      await processImport(text);
+    } catch (err) {
+       console.error('读取文件失败', err);
+       error('读取文件失败');
+    }
+    event.target.value = '';
   };
 
   const handleClearData = async () => {
@@ -185,7 +254,11 @@ const Profile: React.FC = () => {
             </button>
 
             {/* 数据导入 */}
-            <label className="w-full flex items-center justify-between p-4 hover:bg-gray-50 transition-colors cursor-pointer group">
+            <button
+              onClick={handleImportClick}
+              disabled={isImporting}
+              className="w-full flex items-center justify-between p-4 hover:bg-gray-50 transition-colors group text-left"
+            >
               <div className="flex items-center space-x-3">
                 <div className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center text-orange-600 group-hover:bg-orange-100 transition-colors">
                   <Upload size={20} />
@@ -200,14 +273,15 @@ const Profile: React.FC = () => {
               ) : (
                 <ChevronRight size={20} className="text-gray-400 group-hover:text-gray-600 transition-colors" />
               )}
-              <input
-                type="file"
-                accept=".json"
-                onChange={handleImportData}
-                className="hidden"
-                disabled={isImporting}
-              />
-            </label>
+            </button>
+            <input
+        ref={fileInputRef}
+        type="file"
+        accept="*/*"
+        onChange={handleWebImport}
+        className="hidden"
+        disabled={isImporting}
+      />
 
             {/* 清空数据 */}
             <button
