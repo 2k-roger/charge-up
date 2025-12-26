@@ -26,6 +26,24 @@ const Profile: React.FC = () => {
         // 只支持 Android 10+
         if (plus.os.name === 'Android') {
            try {
+             // 申请存储权限
+             await new Promise<void>((resolve, reject) => {
+               plus.android.requestPermissions(
+                 ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"],
+                 (e: any) => {
+                   if (e.deniedAlways.length > 0 || e.deniedPresent.length > 0) {
+                     reject(new Error('需要存储权限才能导出数据，请在设置中开启'));
+                   } else {
+                     resolve();
+                   }
+                 },
+                 (e: any) => {
+                   console.warn('Permission request failed', e);
+                   resolve(); // 忽略错误，尝试继续
+                 }
+               );
+             });
+
              const main = plus.android.runtimeMainActivity();
              const contentResolver = plus.android.invoke(main, "getContentResolver");
              const ContentValues = plus.android.importClass("android.content.ContentValues");
