@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+charge-up/unpackage/cache
+charge-up/unpackage/release
+charge-up/assets
