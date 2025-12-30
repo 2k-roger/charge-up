@@ -17,7 +17,22 @@ const Profile: React.FC = () => {
     try {
       setIsExporting(true);
       const jsonData = await storageManager.exportAllData();
-      const fileName = `记账数据_${new Date().toISOString().split('T')[0]}.json`;
+      
+      // 调试日志：检查导出的数据量
+      try {
+        const dataObj = JSON.parse(jsonData);
+        console.log(`准备导出: ${dataObj.bills?.length || 0} 条账单`);
+        if (dataObj.bills?.length !== state.bills.length) {
+            console.warn(`数据不一致警告: 内存中 ${state.bills.length} 条, 导出数据 ${dataObj.bills?.length} 条`);
+        }
+      } catch (e) {
+        console.error('解析导出数据失败:', e);
+      }
+
+      const now = new Date();
+      // 文件名包含时分秒，避免覆盖和混淆
+      const timeStr = now.toTimeString().split(' ')[0].replace(/:/g, '');
+      const fileName = `记账数据_${now.toISOString().split('T')[0]}_${timeStr}.json`;
       
       // @ts-ignore
       if (window.plus) {
@@ -48,34 +63,81 @@ const Profile: React.FC = () => {
              const contentResolver = plus.android.invoke(main, "getContentResolver");
              const ContentValues = plus.android.importClass("android.content.ContentValues");
              const MediaStoreDownloads = plus.android.importClass("android.provider.MediaStore$Downloads");
-             const Environment = plus.android.importClass("android.os.Environment");
              const MediaStoreMediaColumns = plus.android.importClass("android.provider.MediaStore$MediaColumns");
              
              const values = new ContentValues();
              values.put(MediaStoreMediaColumns.DISPLAY_NAME, fileName);
              values.put(MediaStoreMediaColumns.MIME_TYPE, "application/json");
-             values.put(MediaStoreMediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+             // 明确指定 Download 目录，且必须以 / 结尾
+             values.put(MediaStoreMediaColumns.RELATIVE_PATH, "Download/记账本/");
              
              const uri = plus.android.invoke(contentResolver, "insert", MediaStoreDownloads.EXTERNAL_CONTENT_URI, values);
              
              if (uri) {
-               const outputStream = plus.android.invoke(contentResolver, "openOutputStream", uri);
-               const String = plus.android.importClass("java.lang.String");
-               const javaString = new String(jsonData);
-               const bytes = javaString.getBytes();
-               plus.android.invoke(outputStream, "write", bytes);
-               plus.android.invoke(outputStream, "close");
-               
-               success('导出成功！');
-               Dialog.alert({
-                 content: `文件已保存至系统【下载】目录\n文件名: ${fileName}`,
-               });
+               try {
+                 const outputStream = plus.android.invoke(contentResolver, "openOutputStream", uri);
+                 if (!outputStream) {
+                   throw new Error("无法打开输出流 (outputStream is null)");
+                 }
+
+                 // 使用 Writer 直接写入字符串，避免 byte[] 数组传递导致的空指针问题
+                 const OutputStreamWriter = plus.android.importClass("java.io.OutputStreamWriter");
+                 const BufferedWriter = plus.android.importClass("java.io.BufferedWriter");
+                 
+                 const writer = new OutputStreamWriter(outputStream, "UTF-8");
+                  const bufferedWriter = new BufferedWriter(writer);
+                  
+                  // 写入 BOM (Byte Order Mark)
+                  bufferedWriter.write("\ufeff");
+                  
+                  // 分块写入，避免大字符串跨语言传递时的潜在限制或内存问题
+                  const length = jsonData.length;
+                  const CHUNK_SIZE = 8192; // 每次写入 8KB
+                  let offset = 0;
+                  
+                  console.log(`开始写入文件，总长度: ${length}, 分块大小: ${CHUNK_SIZE}`);
+                  
+                  while (offset < length) {
+                    const chunk = jsonData.slice(offset, offset + CHUNK_SIZE);
+                    bufferedWriter.write(chunk);
+                    offset += CHUNK_SIZE;
+                  }
+                  
+                  bufferedWriter.flush();
+                  bufferedWriter.close();
+                 
+                 success('导出成功！');
+                  Dialog.alert({
+                    content: `文件已保存至系统【下载/记账本】目录\n文件名: ${fileName}`,
+                  });
+               } catch (streamErr: any) {
+                 console.error('Stream Write Error:', streamErr);
+                 // 尝试获取更详细的错误信息
+                 let errMsg = streamErr.message;
+                 if (!errMsg && typeof streamErr.toString === 'function') {
+                    errMsg = streamErr.toString();
+                 }
+                 throw new Error(`写入文件失败: ${errMsg}`);
+               }
              } else {
-               throw new Error('无法创建媒体库文件');
+               throw new Error('无法创建媒体库文件 (uri is null)');
              }
            } catch (e: any) {
              console.error('Android Export Error:', e);
-             error('导出失败: ' + e.message);
+             // 兼容 Java 异常对象
+              let finalMsg = e.message;
+              // @ts-ignore
+              if (!finalMsg && window.plus) {
+                 try {
+                    // @ts-ignore
+                    if (e.getMessage) finalMsg = e.getMessage();
+                    // @ts-ignore
+                    else if (e.toString) finalMsg = e.toString();
+                 } catch(ignore) {}
+              }
+             if (!finalMsg) finalMsg = JSON.stringify(e);
+             
+             error('导出失败: ' + finalMsg);
            }
         } else {
            error('当前设备不支持导出，仅支持 Android 设备');
